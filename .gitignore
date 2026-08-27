@@ -50,3 +50,6 @@ $RECYCLE.BIN/
 
 # Windows shortcuts
 *.lnk
+
+### App
+history.json
