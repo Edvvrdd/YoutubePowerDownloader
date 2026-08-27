@@ -15,7 +15,7 @@ import sys
 import threading
 import tkinter as tk
 from datetime import datetime
-from tkinter import filedialog, messagebox, scrolledtext
+from tkinter import filedialog, messagebox, ttk
 
 APP_TITLE = "YouTube Power Downloader"
 
@@ -52,6 +52,22 @@ HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "history.json")
 MAX_HISTORY = 200
 
+# --- Dark theme (YouTube-inspired: black with red accents) ---
+BG = "#0f0f0f"          # window background
+BG_RAISED = "#1f1f1f"   # input fields
+BG_WIDGET = "#121212"   # log and history list
+FG = "#f1f1f1"          # primary text
+BORDER = "#3d3d3d"      # subtle borders
+RED = "#ff0000"         # YouTube red accent
+RED_DARK = "#b80000"    # pressed state of the red button
+
+BTN_PRIMARY = dict(bg=RED, fg="white", activebackground=RED_DARK,
+                   activeforeground="white", relief="flat", bd=0,
+                   highlightthickness=0, cursor="hand2")
+BTN_SECONDARY = dict(bg=BG_RAISED, fg=FG, activebackground=BORDER,
+                     activeforeground=FG, relief="flat", bd=0,
+                     highlightthickness=0, cursor="hand2")
+
 
 class DownloaderApp(tk.Tk):
     def __init__(self):
@@ -59,89 +75,141 @@ class DownloaderApp(tk.Tk):
         self.title(APP_TITLE)
         self.geometry("940x460")
         self.minsize(780, 340)
+        self.configure(bg=BG)
+
+        # Dark scrollbars via the fully colorable "clam" ttk theme.
+        style = ttk.Style(self)
+        style.theme_use("clam")
+        style.configure("Vertical.TScrollbar", background=BG_RAISED,
+                        troughcolor=BG, bordercolor=BG, arrowcolor=FG,
+                        darkcolor=BG, lightcolor=BG)
+        style.map("Vertical.TScrollbar", background=[("active", BORDER)])
 
         self._queue = queue.Queue()
         self._process = None
         self._history = []
 
-        main = tk.Frame(self)
+        main = tk.Frame(self, bg=BG)
         main.grid(row=0, column=0, sticky="nsew")
 
         # --- Video URL row ---
-        tk.Label(main, text="Video URL:").grid(
+        tk.Label(main, text="Video URL:", bg=BG, fg=FG).grid(
             row=0, column=0, padx=(10, 4), pady=(10, 4), sticky="e")
         self.url_var = tk.StringVar()
-        url_entry = tk.Entry(main, textvariable=self.url_var)
+        url_entry = tk.Entry(
+            main, textvariable=self.url_var, bg=BG_RAISED, fg=FG,
+            insertbackground=FG, selectbackground=RED,
+            selectforeground="white", highlightthickness=1,
+            highlightbackground=BORDER, highlightcolor=RED, bd=0)
         url_entry.grid(row=0, column=1, columnspan=2,
-                       padx=(0, 10), pady=(10, 4), sticky="ew")
+                       padx=(0, 10), pady=(10, 4), sticky="ew", ipady=3)
         url_entry.focus_set()
 
         # --- Download folder row ---
-        tk.Label(main, text="Save to:").grid(
+        tk.Label(main, text="Save to:", bg=BG, fg=FG).grid(
             row=1, column=0, padx=(10, 4), pady=4, sticky="e")
         default_folder = os.path.join(os.path.expanduser("~"), "Downloads")
         self.folder_var = tk.StringVar(value=default_folder)
-        tk.Entry(main, textvariable=self.folder_var).grid(
-            row=1, column=1, padx=(0, 4), pady=4, sticky="ew")
-        tk.Button(main, text="Browse...", command=self._browse).grid(
+        tk.Entry(main, textvariable=self.folder_var, bg=BG_RAISED, fg=FG,
+                 insertbackground=FG, selectbackground=RED,
+                 selectforeground="white", highlightthickness=1,
+                 highlightbackground=BORDER, highlightcolor=RED, bd=0).grid(
+            row=1, column=1, padx=(0, 4), pady=4, sticky="ew", ipady=3)
+        tk.Button(main, text="Browse...", command=self._browse,
+                  **BTN_SECONDARY).grid(
             row=1, column=2, padx=(0, 10), pady=4, sticky="ew")
 
         # --- Download mode ---
-        tk.Label(main, text="Mode:").grid(
+        tk.Label(main, text="Mode:", bg=BG, fg=FG).grid(
             row=2, column=0, padx=(10, 4), pady=4, sticky="e")
         self.mode_var = tk.StringVar(value="separate")
-        mode_frame = tk.Frame(main)
+        mode_frame = tk.Frame(main, bg=BG)
         mode_frame.grid(row=2, column=1, columnspan=2,
                         padx=(0, 10), pady=4, sticky="w")
-        tk.Radiobutton(mode_frame, text="Separate video + audio files",
-                       variable=self.mode_var,
-                       value="separate").pack(side="left")
-        tk.Radiobutton(mode_frame, text="Single merged file",
-                       variable=self.mode_var,
-                       value="merged").pack(side="left", padx=(12, 0))
-        tk.Radiobutton(mode_frame, text="Download Music (audio only)",
-                       variable=self.mode_var,
-                       value="audio").pack(side="left", padx=(12, 0))
+        for text, value in (("Separate video + audio files", "separate"),
+                            ("Single merged file", "merged"),
+                            ("Download Music (audio only)", "audio")):
+            tk.Radiobutton(mode_frame, text=text, variable=self.mode_var,
+                           value=value, bg=BG, fg=FG, selectcolor=BG_RAISED,
+                           activebackground=BG, activeforeground=FG,
+                           highlightthickness=0).pack(side="left",
+                                                      padx=(0, 12))
 
         # --- Action buttons ---
         self.download_btn = tk.Button(
-            main, text="Download", command=self._start_download)
+            main, text="Download", command=self._start_download,
+            **BTN_PRIMARY)
         self.download_btn.grid(row=3, column=0, columnspan=2,
-                               padx=(10, 4), pady=(6, 6), sticky="ew")
+                               padx=(10, 4), pady=(6, 6), sticky="ew",
+                               ipady=2)
         self.update_btn = tk.Button(
-            main, text="Update yt-dlp", command=self._start_update)
+            main, text="Update yt-dlp", command=self._start_update,
+            **BTN_SECONDARY)
         self.update_btn.grid(row=3, column=2,
-                             padx=(0, 10), pady=(6, 6), sticky="ew")
+                             padx=(0, 10), pady=(6, 6), sticky="ew", ipady=2)
 
         # --- Log output ---
-        self.log = scrolledtext.ScrolledText(
-            main, state="disabled", height=12, wrap="word")
-        self.log.grid(row=4, column=0, columnspan=3,
-                      padx=10, pady=(0, 10), sticky="nsew")
+        log_frame = tk.Frame(main, bg=BG)
+        log_frame.grid(row=4, column=0, columnspan=3,
+                       padx=10, pady=(0, 10), sticky="nsew")
+        log_sb = ttk.Scrollbar(log_frame, orient="vertical",
+                               style="Vertical.TScrollbar")
+        log_sb.pack(side="right", fill="y")
+        self.log = tk.Text(
+            log_frame, state="disabled", height=12, wrap="word",
+            yscrollcommand=log_sb.set, bg=BG_WIDGET, fg=FG,
+            insertbackground=FG, selectbackground=RED,
+            selectforeground="white", highlightthickness=1,
+            highlightbackground=BORDER, highlightcolor=BORDER, bd=0)
+        self.log.pack(side="left", fill="both", expand=True)
+        log_sb.config(command=self.log.yview)
 
         main.columnconfigure(1, weight=1)
         main.rowconfigure(4, weight=1)
 
         # --- History sidebar ---
-        sidebar = tk.Frame(self)
+        sidebar = tk.Frame(self, bg=BG)
         sidebar.grid(row=0, column=1, sticky="ns", padx=(0, 10), pady=10)
-        tk.Label(sidebar, text="Download History").pack(anchor="w")
-        list_frame = tk.Frame(sidebar)
+        tk.Label(sidebar, text="Download History", bg=BG, fg=FG).pack(
+            anchor="w")
+        list_frame = tk.Frame(sidebar, bg=BG)
         list_frame.pack(fill="both", expand=True, pady=4)
-        scrollbar = tk.Scrollbar(list_frame)
+        scrollbar = ttk.Scrollbar(list_frame, orient="vertical",
+                                  style="Vertical.TScrollbar")
         scrollbar.pack(side="right", fill="y")
-        self.history_list = tk.Listbox(list_frame, width=32,
-                                       yscrollcommand=scrollbar.set)
+        self.history_list = tk.Listbox(
+            list_frame, width=32, yscrollcommand=scrollbar.set,
+            bg=BG_WIDGET, fg=FG, selectbackground=RED,
+            selectforeground="white", highlightthickness=1,
+            highlightbackground=BORDER, highlightcolor=BORDER, bd=0)
         self.history_list.pack(side="left", fill="both", expand=True)
         scrollbar.config(command=self.history_list.yview)
         tk.Button(sidebar, text="Clear History",
-                  command=self._clear_history).pack(fill="x")
+                  command=self._clear_history, **BTN_SECONDARY).pack(fill="x")
 
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
 
         self._load_history()
+        self._dark_title_bar()
         self.after(100, self._poll_queue)
+
+    def _dark_title_bar(self):
+        """Ask Windows to draw a dark title bar (best effort, Win10+)."""
+        if os.name != "nt":
+            return
+        try:
+            import ctypes
+            self.update_idletasks()
+            hwnd = ctypes.windll.user32.GetAncestor(self.winfo_id(), 2)
+            value = ctypes.c_int(1)
+            for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE
+                if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                        hwnd, attr, ctypes.byref(value),
+                        ctypes.sizeof(value)) == 0:
+                    break
+        except Exception:
+            pass
 
     def _browse(self):
         folder = filedialog.askdirectory(
