@@ -52,6 +52,10 @@ HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "history.json")
 MAX_HISTORY = 200
 
+# Highlight these URL hosts when clipping from the clipboard.
+CLIP_DOMAINS = ("youtube.com/", "youtu.be/", "twitch.tv/", "tiktok.com/",
+                "vimeo.com/", "bilibili.com/", "dailymotion.com/")
+
 # --- Dark theme (YouTube-inspired: black with red accents) ---
 BG = "#0f0f0f"          # window background
 BG_RAISED = "#1f1f1f"   # input fields
@@ -60,6 +64,7 @@ FG = "#f1f1f1"          # primary text
 BORDER = "#3d3d3d"      # subtle borders
 RED = "#ff0000"         # YouTube red accent
 RED_DARK = "#b80000"    # pressed state of the red button
+ERROR_FG = "#ff6b6b"    # log text tinted by error lines
 
 BTN_PRIMARY = dict(bg=RED, fg="white", activebackground=RED_DARK,
                    activeforeground="white", relief="flat", bd=0,
@@ -192,6 +197,8 @@ class DownloaderApp(tk.Tk):
 
         self._load_history()
         self._dark_title_bar()
+        self.log.tag_config("error", foreground=ERROR_FG)
+        self.after(1500, self._poll_clipboard)
         self.after(100, self._poll_queue)
 
     def _dark_title_bar(self):
@@ -286,8 +293,8 @@ class DownloaderApp(tk.Tk):
                "--disable-pip-version-check", DL_PACKAGE]
         self._start_task(cmd, f"> Checking for {DL_PACKAGE} updates...\n")
 
-    def _start_task(self, cmd, message, record_url=None):
-        self._log(message)
+    def _start_task(self, cmd, message, record_url=None, tag=None):
+        self._log(message, tag)
         self.download_btn.config(state="disabled")
         self.update_btn.config(state="disabled")
         threading.Thread(target=self._run, args=(cmd, record_url),
@@ -344,7 +351,9 @@ class DownloaderApp(tk.Tk):
             while True:
                 item = self._queue.get_nowait()
                 if item[0] == "line":
-                    self._log(item[1])
+                    tag = "error" if item[1].split(":")[0] in (
+                        "ERROR:", "ERROR", "WARNING:") else None
+                    self._log(item[1], tag)
                 elif item[0] == "done":
                     _, code, record_url, titles = item
                     self.download_btn.config(state="normal")
@@ -356,9 +365,21 @@ class DownloaderApp(tk.Tk):
             pass
         self.after(100, self._poll_queue)
 
-    def _log(self, text):
+    def _poll_clipboard(self):
+        """Paste YouTube links copied to the clipboard (1.5s interval)."""
+        try:
+            text = self.clipboard_get()
+            if any(d in text for d in CLIP_DOMAINS) and \
+                    text.startswith(("http://", "https://")):
+                if text != self.url_var.get():
+                    self.url_var.set(text)
+        except tk.TclError:
+            pass  # clipboard empty or unreadable
+        self.after(1500, self._poll_clipboard)
+
+    def _log(self, text, tag=None):
         self.log.config(state="normal")
-        self.log.insert("end", text)
+        self.log.insert("end", text, tag)
         self.log.see("end")
         self.log.config(state="disabled")
 
