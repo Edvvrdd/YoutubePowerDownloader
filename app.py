@@ -133,6 +133,7 @@ class DownloaderApp(tk.Tk):
                         padx=(0, 10), pady=4, sticky="w")
         for text, value in (("Separate video + audio files", "separate"),
                             ("Single merged file", "merged"),
+                            ("Merged h.264 (MP4)", "h264"),
                             ("Download Music (audio only)", "audio")):
             tk.Radiobutton(mode_frame, text=text, variable=self.mode_var,
                            value=value, bg=BG, fg=FG, selectcolor=BG_RAISED,
@@ -244,12 +245,12 @@ class DownloaderApp(tk.Tk):
         mode = self.mode_var.get()
         if mode == "audio":
             fmt, template = AUDIO_FORMAT, AUDIO_OUTPUT_TEMPLATE
-        elif mode == "merged":
+        elif mode in ("merged", "h264"):
             fmt, template = MERGED_FORMAT, OUTPUT_TEMPLATE
         else:
             fmt, template = SEPARATE_FORMAT, OUTPUT_TEMPLATE
 
-        needs_ffmpeg = mode in ("merged", "audio")
+        needs_ffmpeg = mode in ("merged", "h264", "audio")
         if needs_ffmpeg:
             ffmpeg = self._ffmpeg_location()
             if not ffmpeg:
@@ -263,6 +264,10 @@ class DownloaderApp(tk.Tk):
                "-f", fmt, "-o", os.path.join(folder, template)]
         if mode == "audio":
             cmd += ["-x", "--audio-format", "mp3", "--audio-quality", "0"]
+        elif mode == "h264":
+            # Re-encode to h.264 + AAC in MP4 via ffmpeg (tested: yields
+            # avc1/mp4a streams). Takes longer than plain merging.
+            cmd += ["--recode-video", "mp4"]
         if needs_ffmpeg:
             cmd += ["--ffmpeg-location", ffmpeg]
         cmd += ["--newline", url]
@@ -272,6 +277,8 @@ class DownloaderApp(tk.Tk):
                         "audio as separate files...\n",
             "merged": "> Downloading best video (1080p or lower) + best "
                       "audio, merged into one file...\n",
+            "h264": "> Downloading, merging, and re-encoding to h.264 "
+                    "MP4...\n",
             "audio": "> Downloading best audio and converting to MP3...\n",
         }
         self._start_task(cmd, messages[mode], record_url=url)
